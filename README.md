@@ -39,14 +39,14 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ```mermaid
 flowchart LR
- VPC["tf-mod-aws-vpc"]
- SG["tf-mod-aws-security-group"]
- IAM["tf-mod-aws-iam-role"]
- SM["tf-mod-aws-secrets-manager"]
- KMS["tf-mod-aws-kms"]
- RDS["tf-mod-aws-rds"]
- AUR["tf-mod-aws-rds-aurora"]
- PROXY["tf-mod-aws-rds-proxy"]
+ VPC["terraform-aws-vpc"]
+ SG["terraform-aws-security-group"]
+ IAM["terraform-aws-iam-role"]
+ SM["terraform-aws-secrets-manager"]
+ KMS["terraform-aws-kms"]
+ RDS["terraform-aws-rds"]
+ AUR["terraform-aws-rds-aurora"]
+ PROXY["terraform-aws-rds-proxy"]
  APP["Application tier<br/>(ECS / EKS / Lambda / EC2)"]
 
  VPC -->|vpc_subnet_ids| PROXY
@@ -61,7 +61,7 @@ flowchart LR
  style PROXY fill:#FF9900,color:#fff
 ```
 
-RDS Proxy sits at the **data-access tier** — downstream of the networking, security-group, IAM, and Secrets Manager foundations, in front of the `tf-mod-aws-rds` / `tf-mod-aws-rds-aurora` backing database, and upstream of the application fleet that connects to its endpoints instead of to the database directly.
+RDS Proxy sits at the **data-access tier** — downstream of the networking, security-group, IAM, and Secrets Manager foundations, in front of the `terraform-aws-rds` / `terraform-aws-rds-aurora` backing database, and upstream of the application fleet that connects to its endpoints instead of to the database directly.
 
 ---
 
@@ -70,14 +70,14 @@ RDS Proxy sits at the **data-access tier** — downstream of the networking, sec
 ```mermaid
 flowchart TD
  subgraph caller["Caller-supplied (by reference)"]
- SUBNETS["vpc_subnet_ids<br/>(tf-mod-aws-vpc)"]
- SGS["vpc_security_group_ids<br/>(tf-mod-aws-security-group)"]
- ROLE["role_arn<br/>(tf-mod-aws-iam-role)"]
- SECRET["auth[*].secret_arn<br/>(tf-mod-aws-secrets-manager)"]
- DB["db_instance_identifier /<br/>db_cluster_identifier<br/>(tf-mod-aws-rds / _aurora)"]
+ SUBNETS["vpc_subnet_ids<br/>(terraform-aws-vpc)"]
+ SGS["vpc_security_group_ids<br/>(terraform-aws-security-group)"]
+ ROLE["role_arn<br/>(terraform-aws-iam-role)"]
+ SECRET["auth[*].secret_arn<br/>(terraform-aws-secrets-manager)"]
+ DB["db_instance_identifier /<br/>db_cluster_identifier<br/>(terraform-aws-rds / _aurora)"]
  end
 
- subgraph mod["tf-mod-aws-rds-proxy"]
+ subgraph mod["terraform-aws-rds-proxy"]
  P["aws_db_proxy.this<br/>keystone — TLS required, IAM auth"]
  TG["aws_db_proxy_default_target_group.this<br/>connection-pool config"]
  T["aws_db_proxy_target.this<br/>for_each — registers backing DB"]
@@ -138,8 +138,8 @@ RDS Proxy is managed through the **`rds:` IAM action namespace** (it shares the 
 
 ## 📋 AWS Prerequisites
 
-- **No dedicated service-linked role.** RDS Proxy does **not** use an SLR — it authenticates to Secrets Manager via the caller-supplied `role_arn`. That IAM role must **trust `rds.amazonaws.com`** and be allowed `secretsmanager:GetSecretValue` (plus `kms:Decrypt` for a CMK-encrypted secret) on every `auth[*].secret_arn`. Wire it from `tf-mod-aws-iam-role`. See [Setting up network prerequisites and adding an IAM role](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy-setup.html) and [Configuring IAM authentication for RDS Proxy](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/rds-proxy-iam-setup.html).
-- **Credential secret.** Each auth entry references a Secrets Manager secret holding the database user's `{ "username": "...", "password": "..." }` JSON. Wire from `tf-mod-aws-secrets-manager`. The proxy reads it at runtime — it is never a module variable.
+- **No dedicated service-linked role.** RDS Proxy does **not** use an SLR — it authenticates to Secrets Manager via the caller-supplied `role_arn`. That IAM role must **trust `rds.amazonaws.com`** and be allowed `secretsmanager:GetSecretValue` (plus `kms:Decrypt` for a CMK-encrypted secret) on every `auth[*].secret_arn`. Wire it from `terraform-aws-iam-role`. See [Setting up network prerequisites and adding an IAM role](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy-setup.html) and [Configuring IAM authentication for RDS Proxy](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/rds-proxy-iam-setup.html).
+- **Credential secret.** Each auth entry references a Secrets Manager secret holding the database user's `{ "username": "...", "password": "..." }` JSON. Wire from `terraform-aws-secrets-manager`. The proxy reads it at runtime — it is never a module variable.
 - **Backing database, same VPC.** The RDS instance or Aurora cluster you register must already exist, be in the **same VPC** as the proxy, and be reachable on its DB port. RDS Proxy supports specific engines/versions only (Aurora MySQL/PostgreSQL, RDS MySQL/MariaDB/PostgreSQL/SQL Server) — confirm with [RDS Proxy region and version availability](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.html).
 - **Networking.** Provide subnets in **at least two Availability Zones** (`vpc_subnet_ids`, ≥ 2 — enforced by validation). The proxy plants **ENIs** into those subnets. Use AZs that support DB proxies — subnets in unsupported AZs can produce perpetual plan drift. The security group must permit the DB port from clients.
 - **Region model.** The module relies on **provider inheritance** — there is **no `region` variable**. The caller's provider block (or alias) sets the Region. RDS Proxy is a **regional** service — **none** of the us-east-1 global-service rules (CloudFront / WAF / ACM) apply.
@@ -150,7 +150,7 @@ RDS Proxy is managed through the **`rds:` IAM action namespace** (it shares the 
 ## 📁 Module Structure
 
 ```
-tf-mod-aws-rds-proxy/
+terraform-aws-rds-proxy/
 ├── providers.tf # terraform{} + required_providers (aws >= 6.0, < 7.0); no provider{} block
 ├── variables.tf # typed inputs: identity → required → optional → tags → timeouts
 ├── main.tf # proxy (this), default target group, target registration, extra endpoints
@@ -167,7 +167,7 @@ The smallest working call — networking, security, IAM, the credential secret, 
 
 ```hcl
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-core-proxy"
   engine_family = "POSTGRESQL"          # FORCE-NEW
@@ -201,13 +201,13 @@ Everything not shown inherits the secure baseline: TLS required, IAM client auth
 
 | Input | Type | Source module |
 |---|---|---|
-| `role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` |
-| `auth[*].secret_arn` | `string` (Secrets Manager secret ARN) | `tf-mod-aws-secrets-manager` |
-| `vpc_subnet_ids` | `list(string)` (≥ 2 AZs) | `tf-mod-aws-vpc` |
-| `vpc_security_group_ids` | `list(string)` | `tf-mod-aws-security-group` |
-| `db_instance_identifier` | `string` (optional) | `tf-mod-aws-rds` |
-| `db_cluster_identifier` | `string` (optional) | `tf-mod-aws-rds-aurora` |
-| *(CMK encrypting the secret)* | by reference via the secret | `tf-mod-aws-kms` |
+| `role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` |
+| `auth[*].secret_arn` | `string` (Secrets Manager secret ARN) | `terraform-aws-secrets-manager` |
+| `vpc_subnet_ids` | `list(string)` (≥ 2 AZs) | `terraform-aws-vpc` |
+| `vpc_security_group_ids` | `list(string)` | `terraform-aws-security-group` |
+| `db_instance_identifier` | `string` (optional) | `terraform-aws-rds` |
+| `db_cluster_identifier` | `string` (optional) | `terraform-aws-rds-aurora` |
+| *(CMK encrypting the secret)* | by reference via the secret | `terraform-aws-kms` |
 
 ### Emits
 
@@ -233,7 +233,7 @@ Everything not shown inherits the secure baseline: TLS required, IAM client auth
 
 ```hcl
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-min"
   engine_family = "MYSQL"
@@ -254,7 +254,7 @@ module "rds_proxy" {
 
 ```hcl
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-aurora"
   engine_family = "POSTGRESQL"
@@ -287,7 +287,7 @@ provider "aws" {
 }
 
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-tagged"
   engine_family = "MYSQL"
@@ -315,20 +315,20 @@ module "rds_proxy" {
 # The CMK encrypts the SECRET — the proxy module references the secret, not the key.
 # The proxy ROLE must be allowed kms:Decrypt on this key.
 module "kms" {
-  source      = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source      = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   description = "CMK for RDS Proxy credential secret"
   alias       = "alias/casey-proxy-secret"
 }
 
 module "db_secret" {
-  source      = "git::https://github.com/microsoftexpert/tf-mod-aws-secrets-manager?ref=v1.0.0"
+  source      = "git::https://github.com/microsoftexpert/terraform-aws-secrets-manager?ref=v1.0.0"
   name        = "casey/proxy/db-creds"
   kms_key_arn = module.kms.arn # CMK-encrypted secret
   # secret_string carries {"username":"...","password":"..."}
 }
 
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-cmk"
   engine_family = "POSTGRESQL"
@@ -347,7 +347,7 @@ module "rds_proxy" {
 
 ```hcl
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-pool"
   engine_family = "MYSQL"
@@ -375,7 +375,7 @@ module "rds_proxy" {
 
 ```hcl
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-multiuser"
   engine_family = "POSTGRESQL"
@@ -406,7 +406,7 @@ module "rds_proxy" {
 
 ```hcl
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-ipv6"
   engine_family = "MYSQL"
@@ -428,7 +428,7 @@ module "rds_proxy" {
 
 ```hcl
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-iam"
   engine_family = "POSTGRESQL"
@@ -450,7 +450,7 @@ module "rds_proxy" {
 
 ```hcl
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-endpoints"
   engine_family = "POSTGRESQL"
@@ -478,7 +478,7 @@ module "rds_proxy" {
 
 ```hcl
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-notarget"
   engine_family = "MYSQL"
@@ -500,7 +500,7 @@ module "rds_proxy" {
 
 ```hcl
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-mssql"
   engine_family = "SQLSERVER"
@@ -523,7 +523,7 @@ module "rds_proxy" {
 
 ```hcl
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-timeouts"
   engine_family = "MYSQL"
@@ -548,7 +548,7 @@ module "rds_proxy" {
 
 ```hcl
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-proxy-dev"
   engine_family = "MYSQL"
@@ -574,27 +574,27 @@ module "rds_proxy" {
 
 ```hcl
 module "vpc" {
-  source   = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc?ref=v1.0.0"
+  source   = "git::https://github.com/microsoftexpert/terraform-aws-vpc?ref=v1.0.0"
   name     = "casey-data"
   vpc_cidr = "10.40.0.0/16"
   #... produces private_subnet_ids across >= 2 AZs
 }
 
 module "kms" {
-  source      = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source      = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   description = "CMK for RDS Proxy credential secret"
   alias       = "alias/casey-proxy"
 }
 
 module "db_secret" {
-  source      = "git::https://github.com/microsoftexpert/tf-mod-aws-secrets-manager?ref=v1.0.0"
+  source      = "git::https://github.com/microsoftexpert/terraform-aws-secrets-manager?ref=v1.0.0"
   name        = "casey/proxy/db-creds"
   kms_key_arn = module.kms.arn
   # secret_string => {"username":"caseyadmin","password":"..."}
 }
 
 module "proxy_role" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-iam-role?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-iam-role?ref=v1.0.0"
   name   = "casey-rds-proxy-role"
 
   assume_role_policy = jsonencode({
@@ -618,7 +618,7 @@ module "proxy_role" {
 }
 
 module "proxy_sg" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-group?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-group?ref=v1.0.0"
   name   = "casey-proxy-sg"
   vpc_id = module.vpc.id
 
@@ -634,12 +634,12 @@ module "proxy_sg" {
 }
 
 module "rds" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds?ref=v1.0.0"
   #... a Postgres instance in module.vpc, reachable by module.proxy_sg
 }
 
 module "rds_proxy" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-rds-proxy?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-rds-proxy?ref=v1.0.0"
 
   name          = "casey-core-proxy"
   engine_family = "POSTGRESQL"
@@ -813,7 +813,7 @@ target = {
 - [Terraform `aws_db_proxy_target`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/db_proxy_target)
 - [Terraform `aws_db_proxy_endpoint`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/db_proxy_endpoint)
 - Module `SCOPE.md` — boundary, IAM, prerequisites, gotchas
-- Upstream: `tf-mod-aws-vpc`, `tf-mod-aws-security-group`, `tf-mod-aws-iam-role`, `tf-mod-aws-secrets-manager`, `tf-mod-aws-kms`, `tf-mod-aws-rds`, `tf-mod-aws-rds-aurora`
+- Upstream: `terraform-aws-vpc`, `terraform-aws-security-group`, `terraform-aws-iam-role`, `terraform-aws-secrets-manager`, `terraform-aws-kms`, `terraform-aws-rds`, `terraform-aws-rds-aurora`
 
 ---
 

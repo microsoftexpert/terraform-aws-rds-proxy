@@ -1,4 +1,4 @@
-# tf-mod-aws-rds-proxy — SCOPE
+# terraform-aws-rds-proxy — SCOPE
 
 Composite module for a secure-by-default Amazon RDS Proxy. It owns the proxy, its
 default target group (connection-pool tuning), the registered targets (RDS
@@ -22,23 +22,23 @@ The module manages **all** of the following (allow-list):
 
 Referenced by `arn`/`id`, never created here:
 
-- Secrets Manager secret(s) holding DB credentials — `auth[*].secret_arn` (from `tf-mod-aws-secrets-manager`)
-- IAM role the proxy assumes to read the secret — `role_arn` (from `tf-mod-aws-iam-role`)
-- VPC subnets — `vpc_subnet_ids` (from `tf-mod-aws-vpc`)
-- Security groups — `vpc_security_group_ids` (from `tf-mod-aws-security-group`)
-- Backing database — `db_instance_identifier` / `db_cluster_identifier` (from `tf-mod-aws-rds` / `tf-mod-aws-rds-aurora`)
-- KMS key encrypting the secret — by reference via the secret (from `tf-mod-aws-kms`)
+- Secrets Manager secret(s) holding DB credentials — `auth[*].secret_arn` (from `terraform-aws-secrets-manager`)
+- IAM role the proxy assumes to read the secret — `role_arn` (from `terraform-aws-iam-role`)
+- VPC subnets — `vpc_subnet_ids` (from `terraform-aws-vpc`)
+- Security groups — `vpc_security_group_ids` (from `terraform-aws-security-group`)
+- Backing database — `db_instance_identifier` / `db_cluster_identifier` (from `terraform-aws-rds` / `terraform-aws-rds-aurora`)
+- KMS key encrypting the secret — by reference via the secret (from `terraform-aws-kms`)
 
 ## Consumes
 
 | Input | Type | Source module |
 |---|---|---|
-| `auth[*].secret_arn` | `string` (Secrets Manager secret ARN) | `tf-mod-aws-secrets-manager` |
-| `role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` |
-| `vpc_subnet_ids` | `list(string)` | `tf-mod-aws-vpc` |
-| `vpc_security_group_ids` | `list(string)` | `tf-mod-aws-security-group` |
-| `db_instance_identifier` | `string` (optional) | `tf-mod-aws-rds` |
-| `db_cluster_identifier` | `string` (optional) | `tf-mod-aws-rds-aurora` |
+| `auth[*].secret_arn` | `string` (Secrets Manager secret ARN) | `terraform-aws-secrets-manager` |
+| `role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` |
+| `vpc_subnet_ids` | `list(string)` | `terraform-aws-vpc` |
+| `vpc_security_group_ids` | `list(string)` | `terraform-aws-security-group` |
+| `db_instance_identifier` | `string` (optional) | `terraform-aws-rds` |
+| `db_cluster_identifier` | `string` (optional) | `terraform-aws-rds-aurora` |
 
 ## Required IAM permissions
 
@@ -64,8 +64,8 @@ the proxy assumes, **not** to the Terraform deploy identity, which only needs `i
 ## AWS Prerequisites
 
 - **No dedicated service-linked role** for RDS Proxy; it uses the caller-supplied `role_arn`.
-- **Proxy IAM role:** an IAM role trusting `rds.amazonaws.com` with permission to `secretsmanager:GetSecretValue` (and `kms:Decrypt` if the secret uses a CMK) on each credential secret. Wire from `tf-mod-aws-iam-role`.
-- **Credential secret:** a Secrets Manager secret in the `{username, password}` JSON shape per database user. Wire from `tf-mod-aws-secrets-manager`.
+- **Proxy IAM role:** an IAM role trusting `rds.amazonaws.com` with permission to `secretsmanager:GetSecretValue` (and `kms:Decrypt` if the secret uses a CMK) on each credential secret. Wire from `terraform-aws-iam-role`.
+- **Credential secret:** a Secrets Manager secret in the `{username, password}` JSON shape per database user. Wire from `terraform-aws-secrets-manager`.
 - **Backing database:** the RDS instance or Aurora cluster must already exist and be in the same VPC; register it as a target.
 - **Networking:** the proxy needs subnets in at least two AZs and a security group permitting the DB port from clients. The proxy plants **ENIs** into those subnets; use AZs that support DB proxies or expect perpetual plan drift.
 - **Region model:** provider inheritance only — **no `region` variable**. RDS Proxy is a **regional** service; **no us-east-1 global-service constraint** applies (CloudFront/WAF/ACM rules do not apply).
